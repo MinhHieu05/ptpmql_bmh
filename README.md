@@ -130,10 +130,8 @@ Thay tất cả giá trị mẫu bằng thông tin của bạn và không commit
 
 ### Luồng tài khoản và quyền truy cập
 
-- Đăng ký tại `/Account/Register`: chỉ được cấp role `User`, không có trường chọn Admin. Sau đăng ký, User có thể chọn một trong hai cách xác thực tại `/Account/VerifyEmailOtp`:
-  1. Nhập OTP được gửi tới email; mã hợp lệ xác thực email ngay.
-  2. Gửi yêu cầu tới hộp thư **Yêu cầu xác thực email** của Admin; chỉ sau khi Admin đồng ý mới được đăng nhập.
-- Hai lựa chọn cũng có thể mở từ liên kết xác thực trên trang `/Account/Login`. Yêu cầu Admin không bắt buộc phải có OTP; Admin duyệt theo email đăng ký.
+- Đăng ký tại `/Account/Register`: chỉ được cấp role `User`, không có trường chọn Admin. Email xác thực chứa liên kết dùng token Identity và OTP. User có thể mở liên kết hoặc nhập OTP tại `/Account/VerifyEmailOtp` để xác thực ngay; cũng có thể gửi yêu cầu tới hộp thư **Yêu cầu xác thực email** của Admin để Admin duyệt.
+- Có thể gửi lại email xác thực từ liên kết trên trang `/Account/Login`. Yêu cầu Admin không bắt buộc phải có OTP; Admin duyệt theo email đăng ký.
 - Nếu Admin từ chối, User đợi một phút (giao diện có đếm ngược) rồi mới có thể gửi yêu cầu Admin mới. OTP email vẫn là lựa chọn xác thực riêng.
 - Mã OTP có hiệu lực 10 phút, lưu dạng được bảo vệ và bị vô hiệu sau 5 lần nhập sai. OTP chỉ được hiển thị trong hộp thư Admin đối với tài khoản đang có yêu cầu duyệt.
 - Đăng nhập tại `/Account/Login`; tài khoản chưa được xác thực, nhập sai mật khẩu và tài khoản bị khóa được xử lý riêng.

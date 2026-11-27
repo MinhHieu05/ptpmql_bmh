@@ -87,7 +87,7 @@ namespace DemoMVC.Controllers
                 return View(input);
             }
 
-            var emailSent = await TrySendVerificationCodeAsync(user);
+            var emailSent = await TrySendVerificationInstructionsAsync(user);
             TempData["ConfirmationEmail"] = email;
             TempData["ConfirmationEmailSent"] = emailSent;
             return RedirectToAction(nameof(RegisterConfirmation));
@@ -129,10 +129,10 @@ namespace DemoMVC.Controllers
             {
                 try
                 {
-                    var sent = await TrySendVerificationCodeAsync(user);
+                    var sent = await TrySendVerificationInstructionsAsync(user);
                     TempData["VerificationNotice"] = sent
-                        ? "Mã OTP đã được gửi đến email. Nhập mã để gửi yêu cầu xác thực cho Admin."
-                        : "Chưa gửi được email OTP. Hãy kiểm tra cấu hình SMTP hoặc liên hệ Admin.";
+                        ? "Liên kết xác thực và mã OTP đã được gửi đến email."
+                        : "Chưa gửi được email xác thực. Hãy kiểm tra cấu hình SMTP hoặc liên hệ Admin.";
                 }
                 catch (EmailVerificationCooldownException)
                 {
@@ -149,7 +149,7 @@ namespace DemoMVC.Controllers
             return RedirectToAction(nameof(VerifyEmailOtp), new { email = input.Email.Trim() });
         }
 
-        [Authorize]
+        [AllowAnonymous]
         [HttpGet]
         public async Task<IActionResult> ConfirmEmail(string? userId, string? code)
         {
@@ -168,23 +168,13 @@ namespace DemoMVC.Controllers
                 return View(InvalidConfirmationMessage());
             }
 
-            var requestState = await _otpService.GetRequestStateAsync(user);
-            if (requestState.Status != EmailVerificationRequestStatus.Pending)
-            {
-                return View(new AccountMessageViewModel
-                {
-                    Title = "Yêu cầu chưa được duyệt",
-                    Message = "Email chỉ được xác thực sau khi Admin đồng ý yêu cầu."
-                });
-            }
-
             try
             {
                 var decodedCode = Encoding.UTF8.GetString(WebEncoders.Base64UrlDecode(code));
                 var result = await _userManager.ConfirmEmailAsync(user, decodedCode);
                 if (result.Succeeded)
                 {
-                    await _otpService.ClearAsync(user);
+                    await _otpService.CompleteVerificationAsync(user);
                 }
 
                 return View(result.Succeeded
@@ -708,17 +698,31 @@ namespace DemoMVC.Controllers
             return View();
         }
 
-        private async Task<bool> TrySendVerificationCodeAsync(ApplicationUser user)
+        private async Task<bool> TrySendVerificationInstructionsAsync(ApplicationUser user)
         {
             var otp = await _otpService.CreateAsync(user);
+            var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
+            var confirmationUrl = Url.ActionLink(
+                nameof(ConfirmEmail),
+                "Account",
+                new
+                {
+                    userId = user.Id,
+                    code = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(token))
+                });
+
+            if (confirmationUrl == null)
+            {
+                throw new InvalidOperationException("Could not generate the email confirmation URL.");
+            }
 
             try
             {
                 await _emailSender.SendEmailAsync(
                     user.Email!,
-                    "Mã OTP xác thực tài khoản DemoMVC",
-                    $"<p>Mã OTP xác thực tài khoản của bạn là: <strong>{otp}</strong>.</p>" +
-                    "<p>Mã có hiệu lực trong 10 phút và chỉ sử dụng được một lần.</p>");
+                    "Xác thực email DemoMVC",
+                    $"<p>Để xác thực email, hãy <a href=\"{HtmlEncoder.Default.Encode(confirmationUrl)}\">mở liên kết xác thực</a>.</p>" +
+                    $"<p>Hoặc nhập mã OTP <strong>{HtmlEncoder.Default.Encode(otp)}</strong>. Mã có hiệu lực trong 10 phút.</p>");
                 return true;
             }
             catch (Exception exception)

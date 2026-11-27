@@ -16,13 +16,13 @@
         else if (Model.EmailSent)
         {
             <div class="alert alert-success" role="status">
-                Mã OTP đã được gửi. Bạn có thể xác thực ngay bằng OTP hoặc gửi yêu cầu để Admin duyệt.
+                Email xác thực đã được gửi. Mở liên kết trong email để xác thực, nhập OTP hoặc gửi yêu cầu để Admin duyệt.
             </div>
         }
         else
         {
             <div class="alert alert-warning" role="status">
-                Tài khoản đã được tạo nhưng chưa gửi được email OTP. Hãy kiểm tra cấu hình SMTP hoặc liên hệ Admin.
+                Tài khoản đã được tạo nhưng chưa gửi được email xác thực. Hãy kiểm tra cấu hình SMTP hoặc liên hệ Admin.
             </div>
         }
 
@@ -34,7 +34,7 @@
             <form asp-action="ResendConfirmation" method="post" class="mb-3">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="Email" value="@Model.Email" />
-                <button type="submit" class="btn btn-outline-primary">Gửi lại mã OTP</button>
+                <button type="submit" class="btn btn-outline-primary">Gửi lại email xác thực</button>
             </form>
         }
         <a asp-action="Login">Về trang đăng nhập</a>
