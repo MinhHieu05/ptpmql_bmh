@@ -75,6 +75,8 @@ Buổi 14: offline
 - Xây dựng chức năng gán Role cho người dùng
 - Xây dựng chức năng phân quyền động cho Role áp dụng cho từng Action của tất cả các Controller
 
+## Nguyên tắc chạy chuẩn đoán: build -> test -> success -> tự động commit lên github (ghi rõ nội dung chỉnh sửa)
+
 ## Cổng Admin và cổng sinh viên
 - Admin đăng nhập tại `/Account/Login` và quản lý hồ sơ ở `/Admin/Students`.
 - Tài khoản User đăng ký/đăng nhập để tạo nhiều hồ sơ tại `/Student/Register`; User chỉ xem được hồ sơ do chính mình tạo.
@@ -146,10 +148,9 @@ Thay tất cả giá trị mẫu bằng thông tin của bạn và không commit
 - Mặc định các trang yêu cầu đăng nhập. Trang chủ và danh sách sinh viên công khai được phép truy cập ẩn danh; các action còn lại được quyết định theo quyền Role, không cần sửa code khi tạo Role hoặc thay đổi quyền.
 
 ### Migration và cập nhật database
-
 Migration Identity mới tạo bảng `RoleActionPermissions` để lưu quyền theo Role/Action. Sao lưu database trước khi cập nhật; ứng dụng không tự chạy migration khi khởi động và sẽ báo lỗi rõ ràng nếu bảng quyền chưa được cài đặt.
 
-Trước khi cập nhật một bản database khác, sao lưu `DemoMVC/App.db`, sau đó kiểm tra migration:
+
 
 ```bash
 dotnet ef migrations list --context ApplicationIdentityDbContext --project DemoMVC/DemoMVC.csproj --startup-project DemoMVC/DemoMVC.csproj
