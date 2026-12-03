@@ -9,16 +9,29 @@
          class="student-page"
          data-list-url="@Url.Content("~/Admin/Students/list")"
          data-create-url="@Url.Content("~/Admin/Students/create")"
-         data-student-url="@Url.Content("~/Admin/Students")">
+         data-student-url="@Url.Content("~/Admin/Students")"
+         data-excel-preview-url="@Url.Content("~/Admin/Students/excel/preview")"
+         data-excel-import-url="@Url.Content("~/Admin/Students/excel/import")">
     <div class="student-heading">
         <div>
             <p class="admin-eyebrow mb-2">DỮ LIỆU HỆ THỐNG</p>
             <h1 class="h2 mb-1">Quản lý sinh viên</h1>
             <p class="text-secondary mb-0">Danh sách sinh viên và hồ sơ do tài khoản đăng ký.</p>
         </div>
-        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#create-student-modal">
-            + Thêm sinh viên
-        </button>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-outline-secondary" href="@Url.Content("~/Admin/Students/excel/template")">
+                Tải file mẫu
+            </a>
+            <a class="btn btn-outline-secondary" href="@Url.Content("~/Admin/Students/excel/export")">
+                Xuất Excel
+            </a>
+            <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#student-excel-import-modal">
+                Import Excel
+            </button>
+            <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#create-student-modal">
+                + Thêm sinh viên
+            </button>
+        </div>
     </div>
 
     <div id="student-notice" class="alert d-none" role="status" aria-live="polite"></div>
@@ -94,6 +107,69 @@
         </div>
     </div>
 </section>
+
+<div class="modal fade" id="student-excel-import-modal" tabindex="-1" aria-labelledby="student-excel-import-title" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="student-excel-import-title">Import sinh viên từ Excel</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body">
+                @Html.AntiForgeryToken()
+                <div id="student-excel-error" class="alert alert-danger d-none" role="alert"></div>
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-7">
+                        <label for="student-excel-file" class="form-label">File Excel (.xlsx)</label>
+                        <input id="student-excel-file" name="file" type="file" class="form-control" accept=".xlsx" />
+                    </div>
+                    <div class="col-md-5">
+                        <label for="student-excel-mode" class="form-label">Cách nhập</label>
+                        <select id="student-excel-mode" name="mode" class="form-select">
+                            <option value="Append">Append — chỉ thêm, từ chối nếu mã đã tồn tại</option>
+                            <option value="Overwrite">Overwrite — cập nhật mã trùng và thêm mã mới</option>
+                        </select>
+                    </div>
+                </div>
+                <p class="form-text mt-2 mb-3">
+                    File mẫu không chứa UserId hoặc trạng thái duyệt. Tối đa 5.000 dòng; dữ liệu không hợp lệ sẽ chặn toàn bộ lần nhập.
+                </p>
+                <div id="student-excel-preview" class="d-none">
+                    <p id="student-excel-summary" class="fw-semibold" aria-live="polite"></p>
+                    <div class="table-responsive" style="max-height: 45vh;">
+                        <table class="table table-sm table-striped align-middle">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Dòng</th>
+                                    <th>Mã sinh viên</th>
+                                    <th>Họ tên</th>
+                                    <th>Năm</th>
+                                    <th>Hệ</th>
+                                    <th>Mã ngành</th>
+                                    <th>Ngày sinh</th>
+                                    <th>Địa chỉ</th>
+                                    <th>Email</th>
+                                    <th>Thao tác</th>
+                                    <th>Lỗi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="student-excel-preview-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Đóng</button>
+                <button id="student-excel-preview-button" type="button" class="btn btn-outline-primary">
+                    Xem trước
+                </button>
+                <button id="student-excel-import-button" type="button" class="btn btn-primary" disabled>
+                    Import dữ liệu
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
 
 <div class="modal fade" id="create-student-modal" tabindex="-1" aria-labelledby="create-student-title" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">

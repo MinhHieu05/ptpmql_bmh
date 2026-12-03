@@ -8,6 +8,8 @@
     const listUrl = page.dataset.listUrl;
     const createUrl = page.dataset.createUrl;
     const baseUrl = page.dataset.studentUrl;
+    const excelPreviewUrl = page.dataset.excelPreviewUrl;
+    const excelImportUrl = page.dataset.excelImportUrl;
     const tableBody = document.querySelector("#student-table-body");
     const searchInput = document.querySelector("#student-search");
     const majorFilter = document.querySelector("#student-major-filter");
@@ -22,6 +24,14 @@
     const createForm = document.querySelector("#create-student-form");
     const editForm = document.querySelector("#edit-student-form");
     const deleteForm = document.querySelector("#delete-student-form");
+    const excelFileInput = document.querySelector("#student-excel-file");
+    const excelModeInput = document.querySelector("#student-excel-mode");
+    const excelError = document.querySelector("#student-excel-error");
+    const excelPreview = document.querySelector("#student-excel-preview");
+    const excelPreviewBody = document.querySelector("#student-excel-preview-body");
+    const excelSummary = document.querySelector("#student-excel-summary");
+    const excelPreviewButton = document.querySelector("#student-excel-preview-button");
+    const excelImportButton = document.querySelector("#student-excel-import-button");
     const createModal = bootstrap.Modal.getOrCreateInstance(
         document.querySelector("#create-student-modal"));
     const editModal = bootstrap.Modal.getOrCreateInstance(
@@ -30,6 +40,8 @@
         document.querySelector("#details-student-modal"));
     const deleteModal = bootstrap.Modal.getOrCreateInstance(
         document.querySelector("#delete-student-modal"));
+    const excelImportModal = bootstrap.Modal.getOrCreateInstance(
+        document.querySelector("#student-excel-import-modal"));
 
     const state = {
         page: 1,
@@ -40,6 +52,7 @@
         descending: false
     };
     let isCreatingStudent = false;
+    let excelPreviewCanImport = false;
     const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value;
 
     function studentUrl(code) {
@@ -86,6 +99,31 @@
         return data;
     }
 
+    async function sendExcel(url, file) {
+        const formData = new FormData();
+        formData.append("file", file);
+        formData.append("mode", excelModeInput.value);
+        const headers = new Headers({ Accept: "application/json" });
+        headers.set("RequestVerificationToken", token || "");
+
+        const response = await fetch(url, {
+            method: "POST",
+            body: formData,
+            headers
+        });
+        const data = await readResponse(response);
+
+        if (!response.ok) {
+            const error = new Error(
+                data?.detail || data?.title || `Yêu cầu thất bại (HTTP ${response.status}).`);
+            error.status = response.status;
+            error.data = data;
+            throw error;
+        }
+
+        return data;
+    }
+
     function showNotice(message, type = "success") {
         notice.textContent = message;
         notice.className = `alert alert-${type}`;
@@ -94,6 +132,62 @@
     function clearNotice() {
         notice.textContent = "";
         notice.className = "alert d-none";
+    }
+
+    function clearExcelError() {
+        excelError.textContent = "";
+        excelError.classList.add("d-none");
+    }
+
+    function showExcelError(message) {
+        excelError.textContent = message;
+        excelError.classList.remove("d-none");
+    }
+
+    function clearExcelPreview() {
+        excelPreview.classList.add("d-none");
+        excelPreviewBody.replaceChildren();
+        excelSummary.textContent = "";
+        excelPreviewCanImport = false;
+        excelImportButton.disabled = true;
+    }
+
+    function renderExcelPreview(data) {
+        excelPreviewBody.replaceChildren();
+
+        for (const item of data.rows) {
+            const row = document.createElement("tr");
+            const values = [
+                item.rowNumber,
+                item.studentCode,
+                item.name,
+                item.enrollmentYear,
+                item.trainingSystem,
+                item.majorCode,
+                item.dateOfBirth,
+                item.address,
+                item.email,
+                item.operation,
+                item.errors.join(" ")
+            ];
+
+            for (const value of values) {
+                const cell = document.createElement("td");
+                cell.textContent = value || "—";
+                row.append(cell);
+            }
+
+            if (item.errors.length > 0) {
+                row.classList.add("table-danger");
+            }
+            excelPreviewBody.append(row);
+        }
+
+        excelSummary.textContent =
+            `${data.totalRows} dòng · ${data.validRows} hợp lệ · ${data.errorRows} lỗi`;
+        excelPreview.classList.remove("d-none");
+        excelPreviewCanImport = data.canImport;
+        excelImportButton.disabled = !excelPreviewCanImport;
     }
 
     function setBusy(form, busy, label) {
@@ -447,6 +541,78 @@
         } finally {
             setBusy(deleteForm, false, "Xóa sinh viên");
         }
+    });
+
+    function invalidateExcelPreview() {
+        clearExcelError();
+        clearExcelPreview();
+    }
+
+    excelFileInput.addEventListener("change", invalidateExcelPreview);
+    excelModeInput.addEventListener("change", invalidateExcelPreview);
+
+    excelPreviewButton.addEventListener("click", async () => {
+        clearExcelError();
+        clearExcelPreview();
+
+        const file = excelFileInput.files[0];
+        if (!file) {
+            showExcelError("Vui lòng chọn file Excel trước khi xem trước.");
+            return;
+        }
+
+        excelPreviewButton.disabled = true;
+        excelPreviewButton.textContent = "Đang kiểm tra...";
+
+        try {
+            const preview = await sendExcel(excelPreviewUrl, file);
+            renderExcelPreview(preview);
+        } catch (error) {
+            showExcelError(error instanceof TypeError
+                ? "Không thể kết nối máy chủ. Vui lòng thử lại."
+                : error.message);
+        } finally {
+            excelPreviewButton.disabled = false;
+            excelPreviewButton.textContent = "Xem trước";
+        }
+    });
+
+    excelImportButton.addEventListener("click", async () => {
+        clearExcelError();
+        const file = excelFileInput.files[0];
+        if (!file || excelImportButton.disabled) {
+            return;
+        }
+
+        excelImportButton.disabled = true;
+        excelImportButton.textContent = "Đang Import...";
+
+        try {
+            const result = await sendExcel(excelImportUrl, file);
+            excelImportModal.hide();
+            showNotice(
+                `Import thành công: thêm ${result.addedRows} sinh viên, cập nhật ${result.updatedRows} sinh viên.`);
+            excelFileInput.value = "";
+            state.page = 1;
+            await loadStudents();
+        } catch (error) {
+            if (error.data?.rows) {
+                renderExcelPreview(error.data);
+                showExcelError("Dữ liệu đã thay đổi sau khi xem trước. Hãy kiểm tra lại rồi xác nhận lần nữa.");
+            } else {
+                showExcelError(error instanceof TypeError
+                    ? "Không thể kết nối máy chủ. Vui lòng thử lại."
+                    : error.message);
+                excelImportButton.disabled = !excelPreviewCanImport;
+            }
+        } finally {
+            excelImportButton.textContent = "Import dữ liệu";
+        }
+    });
+
+    document.querySelector("#student-excel-import-modal").addEventListener("show.bs.modal", () => {
+        clearExcelError();
+        clearExcelPreview();
     });
 
     tableBody.addEventListener("click", event => {

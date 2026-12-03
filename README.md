@@ -164,4 +164,17 @@ dotnet ef database update --context ApplicationIdentityDbContext --project DemoM
 
 Sau khi cập nhật, khởi động ứng dụng để tự tạo các quyền mặc định và đồng bộ Action mới được phát hiện.
 
+## Import và Export sinh viên bằng Excel
+
+Tại `/Admin/Students`, Admin có thể tải file mẫu, xuất danh sách sinh viên và Import file `.xlsx`. File mẫu có sheet `Students` với đúng các cột:
+
+`StudentCode`, `Name`, `EnrollmentYear`, `TrainingSystem`, `MajorCode`, `DateOfBirth`, `Address`, `Email`.
+
+`MajorCode` phải tồn tại trong bảng `Majors`; ngày sinh nhập theo ngày Excel hoặc định dạng `yyyy-MM-dd`. File tối đa 10 MB và 5.000 dòng dữ liệu. Màn hình xem trước hiển thị các dòng lỗi và không cho xác nhận nếu có lỗi.
+
+- **Append** chỉ thêm hồ sơ; nếu mã sinh viên đã tồn tại hoặc bị lặp trong file, toàn bộ lần Import bị từ chối.
+- **Overwrite** cập nhật hồ sơ có `StudentCode` trùng và thêm hồ sơ mới; hồ sơ hiện có nhưng không có trong file được giữ nguyên.
+- Với hồ sơ đã có, Import giữ nguyên `UserId` và `IsApproved`. Hồ sơ mới không liên kết tài khoản và được đánh dấu đã duyệt. Excel không nhận các trường Identity hoặc trạng thái duyệt.
+- Dữ liệu được kiểm tra lại khi xác nhận và lưu trong transaction; lỗi lưu làm rollback toàn bộ lần Import. Chức năng chỉ ghi bảng nghiệp vụ `Students`, không tạo/cập nhật/xóa bảng Identity và không cần migration.
+
 Không xóa `App.db` và không áp dụng migration lên một database khác ngoài ý muốn. Các migration Identity có một số bước thêm cột `UserId`/`IsApproved` vào bảng Students nên cần sao lưu trước nếu database chưa có các migration đó.

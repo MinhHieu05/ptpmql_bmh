@@ -67,6 +67,7 @@ builder.Services.AddAuthorization(options =>
         .Build();
 });
 builder.Services.AddScoped<StudentCodeGenerator>();
+builder.Services.AddScoped<StudentExcelService>();
 
 var app = builder.Build();
 

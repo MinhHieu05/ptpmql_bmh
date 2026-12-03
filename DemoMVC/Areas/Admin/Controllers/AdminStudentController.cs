@@ -1,3 +1,4 @@
+using System.IO;
 using DemoMVC.Data;
 using DemoMVC.Models;
 using DemoMVC.Services;
@@ -12,20 +13,25 @@ namespace DemoMVC.Areas.Admin.Controllers
     [Route("Admin/Students")]
     public sealed class AdminStudentController : Controller
     {
+        private const long MaximumExcelFileSize = 10 * 1024 * 1024;
+        private const long MaximumExcelRequestSize = MaximumExcelFileSize + 64 * 1024;
         private readonly ApplicationDbContext _context;
         private readonly ApplicationIdentityDbContext _identityContext;
         private readonly StudentCodeGenerator _codeGenerator;
+        private readonly StudentExcelService _excelService;
         private readonly ILogger<AdminStudentController> _logger;
 
         public AdminStudentController(
             ApplicationDbContext context,
             ApplicationIdentityDbContext identityContext,
             StudentCodeGenerator codeGenerator,
+            StudentExcelService excelService,
             ILogger<AdminStudentController> logger)
         {
             _context = context;
             _identityContext = identityContext;
             _codeGenerator = codeGenerator;
+            _excelService = excelService;
             _logger = logger;
         }
 
@@ -50,6 +56,120 @@ namespace DemoMVC.Areas.Admin.Controllers
             };
 
             return View("~/Areas/Admin/Views/AdminStudent/Index.cshtml", model);
+        }
+
+        [HttpGet("excel/template")]
+        public IActionResult DownloadExcelTemplate()
+        {
+            return File(
+                _excelService.CreateTemplate(),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "Students-template.xlsx");
+        }
+
+        [HttpGet("excel/export")]
+        public async Task<IActionResult> ExportExcel(CancellationToken cancellationToken)
+        {
+            var content = await _excelService.ExportAsync(cancellationToken);
+            return File(
+                content,
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                $"Students-{DateTime.UtcNow:yyyyMMdd-HHmmss}.xlsx");
+        }
+
+        [HttpPost("excel/preview")]
+        [ValidateAntiForgeryToken]
+        [RequestSizeLimit(MaximumExcelRequestSize)]
+        [RequestFormLimits(MultipartBodyLengthLimit = MaximumExcelRequestSize)]
+        public async Task<IActionResult> PreviewExcel(
+            IFormFile? file,
+            string? mode,
+            CancellationToken cancellationToken)
+        {
+            var uploadError = ValidateExcelUpload(file);
+            if (uploadError != null)
+            {
+                return uploadError;
+            }
+
+            if (!TryParseImportMode(mode, out var importMode))
+            {
+                return BadRequest(new ProblemDetails
+                {
+                    Title = "Chế độ Import không hợp lệ."
+                });
+            }
+
+            try
+            {
+                await using var stream = file!.OpenReadStream();
+                var preview = await _excelService.PreviewAsync(
+                    stream,
+                    importMode,
+                    cancellationToken);
+                return Ok(preview);
+            }
+            catch (InvalidDataException exception)
+            {
+                return BadRequest(new ProblemDetails
+                {
+                    Title = "Không thể xem trước file Excel.",
+                    Detail = exception.Message
+                });
+            }
+        }
+
+        [HttpPost("excel/import")]
+        [ValidateAntiForgeryToken]
+        [RequestSizeLimit(MaximumExcelRequestSize)]
+        [RequestFormLimits(MultipartBodyLengthLimit = MaximumExcelRequestSize)]
+        public async Task<IActionResult> ImportExcel(
+            IFormFile? file,
+            string? mode,
+            CancellationToken cancellationToken)
+        {
+            var uploadError = ValidateExcelUpload(file);
+            if (uploadError != null)
+            {
+                return uploadError;
+            }
+
+            if (!TryParseImportMode(mode, out var importMode))
+            {
+                return BadRequest(new ProblemDetails
+                {
+                    Title = "Chế độ Import không hợp lệ."
+                });
+            }
+
+            try
+            {
+                await using var stream = file!.OpenReadStream();
+                var result = await _excelService.ImportAsync(
+                    stream,
+                    importMode,
+                    cancellationToken);
+                return result.Applied
+                    ? Ok(result)
+                    : UnprocessableEntity(result.Preview);
+            }
+            catch (InvalidDataException exception)
+            {
+                return BadRequest(new ProblemDetails
+                {
+                    Title = "Không thể Import file Excel.",
+                    Detail = exception.Message
+                });
+            }
+            catch (DbUpdateException exception)
+            {
+                _logger.LogError(exception, "Could not import student records from an Excel workbook.");
+                return Conflict(new ProblemDetails
+                {
+                    Title = "Không thể lưu dữ liệu Excel.",
+                    Detail = "Dữ liệu có thể đã thay đổi hoặc vi phạm ràng buộc trong cơ sở dữ liệu. Không có dòng nào được Import."
+                });
+            }
         }
 
         [HttpGet("list")]
@@ -366,6 +486,46 @@ namespace DemoMVC.Areas.Admin.Controllers
                 Title = "Vui lòng kiểm tra lại thông tin đã nhập.",
                 Status = StatusCodes.Status400BadRequest
             });
+        }
+
+        private IActionResult? ValidateExcelUpload(IFormFile? file)
+        {
+            if (file == null || file.Length == 0)
+            {
+                return BadRequest(new ProblemDetails
+                {
+                    Title = "Chưa chọn file Excel."
+                });
+            }
+
+            if (!string.Equals(
+                    Path.GetExtension(file.FileName),
+                    ".xlsx",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return BadRequest(new ProblemDetails
+                {
+                    Title = "Chỉ chấp nhận file .xlsx."
+                });
+            }
+
+            if (file.Length > MaximumExcelFileSize)
+            {
+                return BadRequest(new ProblemDetails
+                {
+                    Title = "File Excel vượt quá giới hạn 10 MB."
+                });
+            }
+
+            return null;
+        }
+
+        private static bool TryParseImportMode(
+            string? value,
+            out StudentExcelImportMode mode)
+        {
+            return Enum.TryParse(value, ignoreCase: true, out mode) &&
+                   Enum.IsDefined(mode);
         }
 
         private static StudentListItemViewModel ToViewModel(Student student)
